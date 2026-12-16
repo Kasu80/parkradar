@@ -8,19 +8,28 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: 8.9
 
+      - name: Repó tartalmának ellenőrzése
+        run: |
+          echo "--- Fájlok ---"
+          find . -type f -not -path './.git/*' | sort
+          echo "--- Szükséges fájlok ---"
+          for f in settings.gradle.kts build.gradle.kts app/build.gradle.kts app/src/main/AndroidManifest.xml app/src/main/java/hu/parkradar/MainActivity.kt app/src/main/java/hu/parkradar/BleRadarClient.kt app/src/main/java/hu/parkradar/RadarScreen.kt app/src/main/res/values/themes.xml; do
+            if [ -f "$f" ]; then echo "OK      $f"; else echo "HIÁNYZIK $f"; fi
+          done
+
       - name: Debug APK fordítása
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --console=plain
 
       - uses: actions/upload-artifact@v4
         with:
