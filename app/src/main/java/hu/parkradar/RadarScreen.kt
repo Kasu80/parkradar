@@ -47,11 +47,11 @@ fun levelFor(state: RadarState): Int {
     if (state.tooClose) return 5
     val cm = (state.distanceMm ?: return 0) / 10
     return when {
-        cm <= 30 -> 5
-        cm <= 60 -> 4
+        cm <= 40 -> 5
+        cm <= 70 -> 4
         cm <= 100 -> 3
-        cm <= 150 -> 2
-        cm <= 200 -> 1
+        cm <= 125 -> 2
+        cm <= 150 -> 1
         else -> 0
     }
 }

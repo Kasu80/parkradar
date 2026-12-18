@@ -36,7 +36,7 @@ data class RadarState(
 /**
  * A kapcsolat a firmware-rel:
  *  - Service  6e400001-...  (ESP32 hirdeti)
- *  - Distance 6e400002-...  (Notify, uint16 little endian, mm; 0xFFFF = érvénytelen)
+ *  - Distance 6e400002-...  (Notify, uint16 little endian: mm; 0xFFFF = szabad; 0xFFFE = túl közel)
  */
 @SuppressLint("MissingPermission") // az engedélyeket a MainActivity kéri el a start() előtt
 class BleRadarClient(context: Context) {
@@ -45,10 +45,9 @@ class BleRadarClient(context: Context) {
         val SERVICE_UUID: UUID = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
         val DIST_UUID: UUID = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
         val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
-        private const val INVALID = 0xFFFF
+        private const val NO_OBSTACLE = 0xFFFF   // nincs akadály a hatótávon belül
+        private const val TOO_CLOSE = 0xFFFE     // túl közel (holtér), a firmware jelzi
         private const val RECONNECT_DELAY_MS = 1500L
-        private const val CLOSE_THRESHOLD_MM = 500   // ennél közelebbi utolsó mérés után...
-        private const val CLOSE_HOLD_MS = 2000L      // ...ennyi ideig "túl közel"-nek vesszük az érvénytelent
     }
 
     private val appContext = context.applicationContext
@@ -62,8 +61,6 @@ class BleRadarClient(context: Context) {
     private var gatt: BluetoothGatt? = null
     private var scanning = false
     private var running = false
-    private var lastValidMm = Int.MAX_VALUE
-    private var lastValidAt = 0L
 
     // ---------- Nyilvános API ----------
 
@@ -167,7 +164,6 @@ class BleRadarClient(context: Context) {
             g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int
         ) {
             if (status == BluetoothGatt.GATT_SUCCESS) {
-                lastValidMm = Int.MAX_VALUE
                 _state.value = RadarState(ConnStatus.CONNECTED)
             } else {
                 g.disconnect()
@@ -196,17 +192,10 @@ class BleRadarClient(context: Context) {
     private fun handleData(value: ByteArray) {
         if (value.size < 2) return
         val raw = (value[0].toInt() and 0xFF) or ((value[1].toInt() and 0xFF) shl 8)
-        val now = System.currentTimeMillis()
-
-        if (raw == INVALID) {
-            // A holtérben (<~25 cm) a szenzor nem mér. Ha közvetlenül előtte még közel volt
-            // az akadály, akkor nem "szabad", hanem "túl közel".
-            val tooClose = lastValidMm <= CLOSE_THRESHOLD_MM && now - lastValidAt < CLOSE_HOLD_MS
-            _state.value = RadarState(ConnStatus.CONNECTED, null, tooClose)
-        } else {
-            lastValidMm = raw
-            lastValidAt = now
-            _state.value = RadarState(ConnStatus.CONNECTED, raw, false)
+        _state.value = when (raw) {
+            TOO_CLOSE -> RadarState(ConnStatus.CONNECTED, null, true)
+            NO_OBSTACLE -> RadarState(ConnStatus.CONNECTED, null, false)
+            else -> RadarState(ConnStatus.CONNECTED, raw, false)
         }
     }
 }
